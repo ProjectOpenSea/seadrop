@@ -32,8 +32,8 @@ abstract contract SeaDropV3TestHelper is Test {
     // Independent copies of the minter's EIP-712 types.
     bytes32 internal constant AUTHORIZATION_TYPEHASH = keccak256(
         "MintAuthorization(address token,uint256 id,uint256 stageIndex,"
-        "address wallet,address sender,address currency,uint256 maxQuantity,"
-        "bool hasPrice,uint256 price,uint256 expiry)"
+        "address wallet,address sender,address recipient,address currency,"
+        "uint256 maxQuantity," "bool hasPrice,uint256 price,uint256 expiry)"
     );
 
     SeaDropMinter internal minter;
@@ -165,6 +165,7 @@ abstract contract SeaDropV3TestHelper is Test {
                 params.stageIndex,
                 params.wallet,
                 authorization.sender,
+                authorization.recipient,
                 authorization.currency,
                 authorization.maxQuantity,
                 authorization.hasPrice,
@@ -190,6 +191,7 @@ abstract contract SeaDropV3TestHelper is Test {
         auth = ISeaDropMinter.Authorization({
             signer: authSigner,
             sender: address(0),
+            recipient: address(0),
             currency: params.currency,
             maxQuantity: maxQuantity,
             hasPrice: hasPrice,
@@ -209,6 +211,27 @@ abstract contract SeaDropV3TestHelper is Test {
         auth = ISeaDropMinter.Authorization({
             signer: signer,
             sender: sender,
+            recipient: address(0),
+            currency: params.currency,
+            maxQuantity: 0,
+            hasPrice: false,
+            price: 0,
+            expiry: vm.getBlockTimestamp() + 100,
+            signature: ""
+        });
+        auth.signature = _sign(signerKey, _authorizationDigest(params, auth));
+    }
+
+    /// @dev An authorization from `signer` that links `sender` to
+    ///      `params.wallet` and names `params.recipient`, with no overrides.
+    function _authorizeRecipient(
+        ISeaDropMinter.MintParams memory params,
+        address sender
+    ) internal view returns (ISeaDropMinter.Authorization memory auth) {
+        auth = ISeaDropMinter.Authorization({
+            signer: signer,
+            sender: sender,
+            recipient: params.recipient,
             currency: params.currency,
             maxQuantity: 0,
             hasPrice: false,

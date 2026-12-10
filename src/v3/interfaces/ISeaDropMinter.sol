@@ -119,8 +119,16 @@ interface ISeaDropMinter {
      *                    caller can pay for a wallet, so this restricts who
      *                    can use the authorization, and grants nothing
      *                    beyond it. Tokens still go to the wallet unless the
-     *                    caller is the wallet or its delegate. address(0)
-     *                    means any caller.
+     *                    caller is the wallet or its delegate, or
+     *                    `recipient` names another. address(0) means any
+     *                    caller.
+     * @param recipient   Where the tokens must go, chosen by the signer.
+     *                    A nonzero recipient approves that recipient for
+     *                    any caller this authorization allows, so the
+     *                    signer, not only the wallet or its delegate, can
+     *                    send the wallet's mint to another address. The
+     *                    mint still counts against the wallet's limit.
+     *                    address(0) leaves the recipient rule unchanged.
      * @param currency    The stage currency the signer priced this in. It
      *                    must still match the stage's, so a price override
      *                    can't carry over to a new currency.
@@ -138,6 +146,7 @@ interface ISeaDropMinter {
     struct Authorization {
         address signer;
         address sender;
+        address recipient;
         address currency;
         uint256 maxQuantity;
         bool hasPrice;
@@ -239,6 +248,8 @@ interface ISeaDropMinter {
     error SignerNotAllowed(address signer);
     error SenderMismatch(address sender, address caller);
     error SenderNeedsSignedStage();
+    error RecipientMismatch(address authorized, address recipient);
+    error RecipientNeedsSignedStage();
     error AuthorizationCurrencyMismatch(
         address stageCurrency,
         address authorizedCurrency

@@ -44,7 +44,7 @@ interface IOwnable {
  *         wallet (whose signatures and wallet limits apply) and the
  *         recipient. Any caller can pay for a wallet. Tokens go to the
  *         wallet unless the caller is the wallet or its delegate.xyz
- *         delegate.
+ *         delegate, or a signed authorization names the recipient.
  *
  *         The minter's admin manages what's shared across drops: allowed
  *         currencies and their minimum protocol fee, and signer sets.
@@ -76,8 +76,8 @@ contract SeaDropMinter is ISeaDropMinter, EIP712, TwoStepOwnable {
 
     bytes32 public constant MINT_AUTHORIZATION_TYPEHASH = keccak256(
         "MintAuthorization(address token,uint256 id,uint256 stageIndex,"
-        "address wallet,address sender,address currency,uint256 maxQuantity,"
-        "bool hasPrice,uint256 price,uint256 expiry)"
+        "address wallet,address sender,address recipient,address currency,"
+        "uint256 maxQuantity," "bool hasPrice,uint256 price,uint256 expiry)"
     );
 
     mapping(
@@ -249,7 +249,8 @@ contract SeaDropMinter is ISeaDropMinter, EIP712, TwoStepOwnable {
      *
      *         Any caller can pay for the eligible wallet. Tokens go to the
      *         wallet unless the caller is the wallet or its delegate.xyz
-     *         delegate for the token, who can name another recipient. A
+     *         delegate for the token, who can name another recipient, or
+     *         a signed stage's authorization names the recipient. A
      *         signed stage's authorization with a nonzero `sender` can only
      *         be used by that sender.
      *
@@ -266,6 +267,8 @@ contract SeaDropMinter is ISeaDropMinter, EIP712, TwoStepOwnable {
     ) external payable nonReentrant {
         if (
             msg.sender != params.wallet && params.recipient != params.wallet
+                && (authorization.recipient == address(0)
+                    || params.recipient != authorization.recipient)
                 && !_isDelegate(msg.sender, params.wallet, params.token)
         ) {
             revert RecipientNotApproved(params.wallet, params.recipient);
@@ -408,6 +411,9 @@ contract SeaDropMinter is ISeaDropMinter, EIP712, TwoStepOwnable {
         } else if (authorization.sender != address(0)) {
             // Nothing signed this sender link.
             revert SenderNeedsSignedStage();
+        } else if (authorization.recipient != address(0)) {
+            // Nothing signed this recipient.
+            revert RecipientNeedsSignedStage();
         }
 
         _countWalletMint(params, walletLimit);
@@ -482,6 +488,11 @@ contract SeaDropMinter is ISeaDropMinter, EIP712, TwoStepOwnable {
         address sender = authorization.sender;
         if (sender != address(0) && sender != msg.sender) {
             revert SenderMismatch(sender, msg.sender);
+        }
+
+        address recipient = authorization.recipient;
+        if (recipient != address(0) && recipient != params.recipient) {
+            revert RecipientMismatch(recipient, params.recipient);
         }
 
         if (authorization.currency != stage.currency) {
@@ -809,6 +820,7 @@ contract SeaDropMinter is ISeaDropMinter, EIP712, TwoStepOwnable {
                 params.stageIndex,
                 params.wallet,
                 authorization.sender,
+                authorization.recipient,
                 authorization.currency,
                 authorization.maxQuantity,
                 authorization.hasPrice,

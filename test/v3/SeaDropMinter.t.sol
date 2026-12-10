@@ -1431,6 +1431,108 @@ contract SeaDropMinterTest is SeaDropV3TestHelper {
         assertEq(minter.mintedByWallet(address(token721), 0, bob), 0);
     }
 
+    function test_mintSigned_signedRecipientFromLinkedSender() public {
+        _setSignerSetStage();
+        ISeaDropMinter.MintParams memory params =
+            _params(address(token721), 0, alice, carol, 1);
+        ISeaDropMinter.Authorization memory auth =
+            _authorizeRecipient(params, bob);
+
+        // bob pays for alice's spot and the signer sends it to carol.
+        vm.prank(bob);
+        minter.mint{ value: PRICE }(params, auth);
+        assertEq(token721.ownerOf(1), carol);
+        assertEq(minter.mintedByWallet(address(token721), 0, alice), 1);
+        assertEq(minter.mintedByWallet(address(token721), 0, bob), 0);
+        assertEq(minter.mintedByWallet(address(token721), 0, carol), 0);
+    }
+
+    function test_mintSigned_signedRecipientIsThePayer() public {
+        _setSignerSetStage();
+        ISeaDropMinter.MintParams memory params =
+            _params(address(token721), 0, alice, bob, 1);
+
+        vm.prank(bob);
+        minter.mint{ value: PRICE }(params, _authorizeRecipient(params, bob));
+        assertEq(token721.ownerOf(1), bob);
+        assertEq(minter.mintedByWallet(address(token721), 0, alice), 1);
+    }
+
+    function test_revert_mintSigned_signedRecipientOnlyThatRecipient() public {
+        _setSignerSetStage();
+        ISeaDropMinter.MintParams memory params =
+            _params(address(token721), 0, alice, carol, 1);
+        ISeaDropMinter.Authorization memory auth =
+            _authorizeRecipient(params, bob);
+        params.recipient = bob;
+
+        vm.prank(bob);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ISeaDropMinter.RecipientNotApproved.selector, alice, bob
+            )
+        );
+        minter.mint{ value: PRICE }(params, auth);
+    }
+
+    function test_revert_mintSigned_walletCannotOverrideSignedRecipient()
+        public
+    {
+        _setSignerSetStage();
+        ISeaDropMinter.MintParams memory params =
+            _params(address(token721), 0, alice, carol, 1);
+        ISeaDropMinter.Authorization memory auth =
+            _authorizeRecipient(params, address(0));
+        params.recipient = bob;
+
+        vm.prank(alice);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ISeaDropMinter.RecipientMismatch.selector, carol, bob
+            )
+        );
+        minter.mint{ value: PRICE }(params, auth);
+    }
+
+    function test_revert_mintSigned_tamperedRecipient() public {
+        _setSignerSetStage();
+        ISeaDropMinter.MintParams memory params =
+            _params(address(token721), 0, alice, carol, 1);
+        ISeaDropMinter.Authorization memory auth =
+            _authorizeRecipient(params, bob);
+        params.recipient = bob;
+        auth.recipient = bob;
+
+        vm.prank(bob);
+        vm.expectRevert(ISeaDropMinter.InvalidSignature.selector);
+        minter.mint{ value: PRICE }(params, auth);
+    }
+
+    function test_revert_mint_recipientOnPublicStage() public {
+        // Nothing signed this recipient, so it can't approve it.
+        ISeaDropMinter.Authorization memory auth = _noAuth();
+        auth.recipient = bob;
+
+        vm.prank(bob);
+        vm.expectRevert(ISeaDropMinter.RecipientNeedsSignedStage.selector);
+        minter.mint{ value: PRICE }(
+            _params(address(token721), 0, alice, bob, 1), auth
+        );
+    }
+
+    function test_revert_mint_zeroRecipientNotApproved() public {
+        // An empty authorization's recipient doesn't approve address(0).
+        vm.prank(bob);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                ISeaDropMinter.RecipientNotApproved.selector, alice, address(0)
+            )
+        );
+        minter.mint{ value: PRICE }(
+            _params(address(token721), 0, alice, address(0), 1), _noAuth()
+        );
+    }
+
     function test_revert_mintSigned_zeroSenderPayerCannotRedirect() public {
         _setSignerSetStage();
         ISeaDropMinter.MintParams memory params =

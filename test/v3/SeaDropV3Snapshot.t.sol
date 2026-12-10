@@ -38,6 +38,7 @@ contract TestSeaDropV3Snapshot is Test {
     uint256 signerKey;
     bytes signature;
     bytes linkedSignature;
+    bytes recipientSignature;
     address linkedWallet = makeAddr("linkedWallet");
 
     function setUp() public {
@@ -103,18 +104,21 @@ contract TestSeaDropV3Snapshot is Test {
         minter.setSignerSetMember(1, signer, true);
         stage.signerSetId = 1;
         minter.setStage(address(token721), 0, 1, stage);
-        signature = _signAuthorization(address(this), address(0));
-        linkedSignature = _signAuthorization(linkedWallet, address(this));
+        signature = _signAuthorization(address(this), address(0), address(0));
+        linkedSignature =
+            _signAuthorization(linkedWallet, address(this), address(0));
+        recipientSignature =
+            _signAuthorization(linkedWallet, address(this), address(this));
 
         vm.deal(address(5), 1 << 128);
         vm.deal(creator, 1 << 128);
     }
 
-    function _signAuthorization(address wallet, address sender)
-        internal
-        view
-        returns (bytes memory)
-    {
+    function _signAuthorization(
+        address wallet,
+        address sender,
+        address recipient
+    ) internal view returns (bytes memory) {
         bytes32 structHash = keccak256(
             abi.encode(
                 minter.MINT_AUTHORIZATION_TYPEHASH(),
@@ -123,6 +127,7 @@ contract TestSeaDropV3Snapshot is Test {
                 uint256(1),
                 wallet,
                 sender,
+                recipient,
                 address(0),
                 uint256(5),
                 false,
@@ -198,7 +203,15 @@ contract TestSeaDropV3Snapshot is Test {
                 maxTotalPrice: 0.1 ether
             }),
             ISeaDropMinter.Authorization(
-                address(0), address(0), address(0), 0, false, 0, 0, ""
+                address(0),
+                address(0),
+                address(0),
+                address(0),
+                0,
+                false,
+                0,
+                0,
+                ""
             )
         );
     }
@@ -216,7 +229,15 @@ contract TestSeaDropV3Snapshot is Test {
                 maxTotalPrice: 0.1 ether
             }),
             ISeaDropMinter.Authorization(
-                address(0), address(0), address(0), 0, false, 0, 0, ""
+                address(0),
+                address(0),
+                address(0),
+                address(0),
+                0,
+                false,
+                0,
+                0,
+                ""
             )
         );
     }
@@ -234,7 +255,15 @@ contract TestSeaDropV3Snapshot is Test {
                 maxTotalPrice: 0.1 ether
             }),
             ISeaDropMinter.Authorization(
-                address(0), address(0), address(0), 0, false, 0, 0, ""
+                address(0),
+                address(0),
+                address(0),
+                address(0),
+                0,
+                false,
+                0,
+                0,
+                ""
             )
         );
     }
@@ -252,7 +281,15 @@ contract TestSeaDropV3Snapshot is Test {
                 maxTotalPrice: 0.1 ether
             }),
             ISeaDropMinter.Authorization(
-                address(0), address(0), address(0), 0, false, 0, 0, ""
+                address(0),
+                address(0),
+                address(0),
+                address(0),
+                0,
+                false,
+                0,
+                0,
+                ""
             )
         );
     }
@@ -270,7 +307,15 @@ contract TestSeaDropV3Snapshot is Test {
                 maxTotalPrice: 0.1 ether
             }),
             ISeaDropMinter.Authorization(
-                address(0), address(0), address(0), 0, false, 0, 0, ""
+                address(0),
+                address(0),
+                address(0),
+                address(0),
+                0,
+                false,
+                0,
+                0,
+                ""
             )
         );
     }
@@ -288,7 +333,15 @@ contract TestSeaDropV3Snapshot is Test {
                 maxTotalPrice: 0.1 ether
             }),
             ISeaDropMinter.Authorization(
-                signer, address(0), address(0), 5, false, 0, 1010101, signature
+                signer,
+                address(0),
+                address(0),
+                address(0),
+                5,
+                false,
+                0,
+                1010101,
+                signature
             )
         );
     }
@@ -311,11 +364,40 @@ contract TestSeaDropV3Snapshot is Test {
                 signer,
                 address(this),
                 address(0),
+                address(0),
                 5,
                 false,
                 0,
                 1010101,
                 linkedSignature
+            )
+        );
+    }
+
+    /// @dev The test contract pays as the linked sender, and the signer
+    ///      names it as the recipient. The other wallet gets the count.
+    function testMintV3ERC721SignedRecipient_snapshot() public {
+        minter.mint{ value: 0.1 ether }(
+            ISeaDropMinter.MintParams({
+                token: address(token721),
+                id: 0,
+                stageIndex: 1,
+                wallet: linkedWallet,
+                recipient: address(this),
+                quantity: 1,
+                currency: address(0),
+                maxTotalPrice: 0.1 ether
+            }),
+            ISeaDropMinter.Authorization(
+                signer,
+                address(this),
+                address(this),
+                address(0),
+                5,
+                false,
+                0,
+                1010101,
+                recipientSignature
             )
         );
     }
